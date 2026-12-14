@@ -12,6 +12,15 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.9", "3.13"]
+        exclude:
+          # ubuntu-latest 已经是 26.04，actions/python-versions 不再为它提供 3.9
+          # （setup-python 报 "The version '3.9' ... was not found for Ubuntu 26.04"）。
+          # target py39 是真约束，所以 3.9 的 Linux 腿退到 22.04 继续跑。
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-22.04
+            python: "3.9"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

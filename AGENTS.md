@@ -30,7 +30,8 @@ python -X utf8 -m unittest discover -s tests     # CI 主体；别再引第三�
   一次改写十几条既有文件（含 `tools/`、`installer.iss` 之外的东西），是纯噪音。
   配置见 `ruff.toml`：line-length 120、**target py39**、忽略 E501。
 - `target py39` 是真约束：同引号嵌套 f-string 是 3.12+，ruff 会报 `invalid-syntax`。
-- 测试矩阵（`ci.yml`）是 ubuntu/windows × 3.9/3.13，四个腿都跑 ruff + `watch.py --help` + 单测。
+- 测试矩阵（`ci.yml`）是 ubuntu/windows × 3.9/3.13，四个腿都跑 ruff + `watch.py --help` + 单测；
+  ubuntu 的 3.9 腿固定在 **ubuntu-22.04**（`ubuntu-latest` 已到 26.04，不再提供 3.9）。
 - 临时目录用 `tests/helpers.temp_root()`（`os.makedirs` + uuid），**不要** `tempfile.mkdtemp`：
   受限 Windows（ACL 沙箱）里 mkdtemp 建的目录会丢掉可继承写权限，之后连 `mkdir logs/`
   都 `WinError 5`。`REFWATCH_TEST_TMP` 可以把临时目录指到别处。
