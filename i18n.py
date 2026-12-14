@@ -89,7 +89,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray.note_autostart_failed": "改开机自启失败：{error}",
         "tray.note_autostart_on": "开机自启：已开启",
         "tray.note_autostart_off": "开机自启：已关闭",
-        "tray.note_task_removed": "已移除旧的计划任务",
+        "tray.note_task_removed": "已移除同名计划任务，调度由本程序负责。",
+        "tray.note_task_removed_manual": "已移除同名计划任务；开机自启已关闭，重启后需手动启动。",
+        "tray.note_task_remove_failed": "移除同名计划任务失败：{error}",
         "tray.note_language_failed": "切换语言失败：{error}",
         "tray.note_open_failed": "打开 {target} 失败：{error}",
         "tray.windows_only": "refwatch 托盘应用只支持 Windows；无头用法请直接跑 watch.py。",
@@ -97,14 +99,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray.already_running": "refwatch 已经在运行。\n\n图标在通知区域 —— 看不到就点任务栏的「^」展开。",
         "tray.start_failed_title": "refwatch 启动失败",
         "tray.start_failed_body": "{detail}\n\n完整堆栈：{path}",
-        "tray.task_ask": (
-            "检测到旧的计划任务 refwatch（每 N 分钟跑一次 watch.py）。\n\n"
-            "托盘应用已经接管调度，两者同时存在只会在 .lock 上互相跳过。\n"
-            "现在移除该计划任务吗？"
-        ),
         "tray.hint_task_found": (
-            "检测到同名计划任务 refwatch：它和托盘会互相抢锁。\n"
-            "建议在「任务计划程序」里移除它（或删掉后重启本程序会再问一次）。"
+            "检测到同名计划任务 refwatch，但这次没能移除（权限不足或被占用）。\n"
+            "它可能和托盘抢锁，可在「任务计划程序」里手动删除。"
         ),
         "tray.hint_task_absent": "没有检测到同名计划任务，调度由本程序负责。",
         "tray.line_running": "运行中…",
@@ -276,7 +273,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray.note_autostart_failed": "Failed to change autostart: {error}",
         "tray.note_autostart_on": "Autostart: on",
         "tray.note_autostart_off": "Autostart: off",
-        "tray.note_task_removed": "Old scheduled task removed",
+        "tray.note_task_removed": "Same-name scheduled task removed; scheduling belongs to this app.",
+        "tray.note_task_removed_manual": "Same-name scheduled task removed; autostart is off, so start the app manually after a reboot.",
+        "tray.note_task_remove_failed": "Failed to remove the same-name scheduled task: {error}",
         "tray.note_language_failed": "Failed to switch language: {error}",
         "tray.note_open_failed": "Failed to open {target}: {error}",
         "tray.windows_only": "refwatch tray app is Windows-only; for headless use run watch.py directly.",
@@ -284,14 +283,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "tray.already_running": "refwatch is already running.\n\nThe icon is in the notification area — unfold the taskbar \"^\" if you cannot see it.",
         "tray.start_failed_title": "refwatch failed to start",
         "tray.start_failed_body": "{detail}\n\nFull traceback: {path}",
-        "tray.task_ask": (
-            "Found the old scheduled task refwatch (running watch.py every N minutes).\n\n"
-            "The tray app now owns scheduling; keeping both only makes them skip each other on .lock.\n"
-            "Remove the task now?"
-        ),
         "tray.hint_task_found": (
-            "A scheduled task named refwatch exists: it and the tray fight over the lock.\n"
-            "Remove it in Task Scheduler (or delete it and restart this app to be asked again)."
+            "A scheduled task named refwatch is still present — it could not be removed (permissions or in use).\n"
+            "It may fight the tray over the lock; delete it in Task Scheduler."
         ),
         "tray.hint_task_absent": "No same-name scheduled task found; scheduling belongs to this app.",
         "tray.line_running": "running…",

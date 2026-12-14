@@ -19,6 +19,7 @@ import sys
 import threading
 import unittest
 import uuid
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -243,6 +244,7 @@ class SpawnDisciplineTest(unittest.TestCase):
         class FakeProc:
             returncode = 0
             stdout = b""
+            stderr = b""
 
         def fake_run(cmd, **kwargs):  # noqa: ANN001, ANN202
             captured["cmd"] = cmd
@@ -267,6 +269,78 @@ class SpawnDisciplineTest(unittest.TestCase):
             self.assertTrue(tray.task_present())
         with mock.patch.object(tray, "run_hidden", lambda args, timeout=10.0: (1, "")):
             self.assertFalse(tray.task_present())
+
+    def test_run_hidden_keeps_stderr(self) -> None:
+        """schtasks 的失败原因只在 stderr 里；丢了它，状态行就只剩一个退出码。"""
+
+        class FakeProc:
+            returncode = 1
+            stdout = b""
+            stderr = b"ERROR: Access is denied.\r\n"
+
+        with mock.patch.object(tray.subprocess, "run", lambda *args, **kwargs: FakeProc()):
+            code, out = tray.run_hidden(["schtasks", "/delete"])
+        self.assertEqual(code, 1)
+        self.assertIn("Access is denied", out)
+
+
+@unittest.skipUnless(tray is not None, "需要 Windows + pystray + PIL + tkinter")
+class TaskTakeoverTest(unittest.TestCase):
+    """托盘启动时直接移除同名计划任务，不再弹框询问（ADR-0005 的后续）。"""
+
+    def setUp(self) -> None:
+        self.root = temp_root()
+        self.addCleanup(rmtree, self.root)
+        self.app = make_app(self.root)
+
+    def test_absent_task_changes_nothing(self) -> None:
+        with mock.patch.object(tray, "task_present", return_value=False), mock.patch.object(tray, "remove_task") as remove:
+            self.app._adopt_scheduling()
+        remove.assert_not_called()
+        self.assertEqual(self.app._note, "")
+
+    def test_present_task_is_deleted_not_asked(self) -> None:
+        calls: list[str] = []
+
+        def fake_remove(name: str = tray.TASK_NAME) -> tuple[int, str]:
+            calls.append(name)
+            return 0, "SUCCESS: The scheduled task was successfully deleted."
+
+        with mock.patch.object(tray, "task_present", return_value=True), mock.patch.object(
+            tray, "remove_task", fake_remove
+        ):
+            self.app._adopt_scheduling()
+        self.assertEqual(calls, [tray.TASK_NAME], "必须删的是同名任务")
+        self.assertEqual(self.app._note, tray.t("zh", "tray.note_task_removed"))
+
+    def test_removal_without_autostart_warns_about_manual_start(self) -> None:
+        self.app.cfg["autostart"] = False
+        with mock.patch.object(tray, "task_present", return_value=True), mock.patch.object(
+            tray, "remove_task", return_value=(0, "")
+        ):
+            self.app._adopt_scheduling()
+        self.assertEqual(self.app._note, tray.t("zh", "tray.note_task_removed_manual"))
+
+    def test_failure_keeps_the_schtasks_reason(self) -> None:
+        with mock.patch.object(tray, "task_present", return_value=True), mock.patch.object(
+            tray, "remove_task", return_value=(1, "ERROR: Access is denied.")
+        ):
+            self.app._adopt_scheduling()
+        self.assertIn("Access is denied", self.app._note)
+
+    def test_removal_is_also_written_to_the_daily_log(self) -> None:
+        """任务消失时，日志里要能分清是程序自己收的，还是外部删的。"""
+        with mock.patch.object(tray, "task_present", return_value=True), mock.patch.object(
+            tray, "remove_task", return_value=(0, "")
+        ):
+            self.app._adopt_scheduling()
+        logfile = self.root / "logs" / f"watch-{datetime.now():%Y%m%d}.log"
+        self.assertIn(tray.t("zh", "tray.note_task_removed"), logfile.read_text(encoding="utf-8"))
+
+    def test_delete_uses_force_flag(self) -> None:
+        with mock.patch.object(tray, "run_hidden", return_value=(0, "")) as run:
+            tray.remove_task()
+        self.assertEqual(run.call_args.args[0], ["schtasks", "/delete", "/tn", tray.TASK_NAME, "/f"])
 
 
 @unittest.skipUnless(tray is not None, "需要 Windows + pystray + PIL + tkinter")

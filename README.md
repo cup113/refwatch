@@ -60,7 +60,9 @@ minutes. Idempotent, and it **never overwrites** `config.json` / `state.json` / 
 Options: `-Dest 'D:\gh-watch'`, `-Minutes 60`, `-NoTask`.
 
 > The tray and the scheduled task are **alternatives** — running both only makes them skip each other
-> on `.lock`. On first start the tray asks once whether to remove the old task.
+> on `.lock`. On startup the tray **removes the same-name task automatically** and keeps scheduling in
+> its own resident process. That task can be removed by something outside the app (AV, policy, a cleanup
+> tool) — we could not establish what removed it — and keeping it gives scheduling a second owner.
 
 Both shapes need `repos` (`["owner/name"]`). The **push channel** is picked by `channel` in
 `config.json` (default `qq`; the settings panel's Notifications tab has the same dropdown). All
@@ -129,7 +131,6 @@ busy repositories). Rationale: [ADR-0001](docs/adr/0001-state-is-ref-to-sha.md),
 | `language` | `"zh"` | language of all runtime text (digest, logs, tray, panel); invalid falls back to `zh` |
 | `interval_minutes` | `30` | the tray's schedule (`install.ps1 -Minutes` writes it too) |
 | `autostart` | `true` | start at login; the tray reconciles `HKCU\...\Run` to it |
-| `task_prompt_done` | `false` | bookmark: the old scheduled task has been asked about |
 
 ---
 
@@ -199,7 +200,7 @@ build\tray.dist\refwatch.exe --one-round --dry-run --root <empty dir>   # smoke:
 | fix a broken mirror | delete `repos/<owner>__<name>.git`; it is rebuilt next round (delete its state entry to skip the backlog) |
 | mute temporarily | "暂停调度" in the tray, or `notify: false` |
 | see what happened | `logs/watch-YYYYMMDD.log`; exceptions in `logs/crash.log` (tray) or `logs/error.log` (CLI) |
-| go back to a scheduled task | quit the tray and re-run `install.ps1`; config and baselines are untouched |
+| go back to a scheduled task | quit the tray and re-run `install.ps1`; config and baselines are untouched (starting the tray again removes it once more) |
 
 Exit codes: `0` ok, `1` could not send (credentials/token), `2` configuration problem.
 

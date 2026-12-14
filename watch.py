@@ -76,10 +76,9 @@ DEFAULT_CONFIG: dict = {
     "git_ssl_backend": "openssl",
     # 全部运行时文案（摘要/日志/托盘/面板）的语言；非法值回退 zh（见 i18n.py）。
     "language": "zh",
-    # 下面三个只对托盘应用有意义；CLI 读同一个 config.json，不理会它们。
+    # 下面两个只对托盘应用有意义；CLI 读同一个 config.json，不理会它们。
     "interval_minutes": 30,
     "autostart": True,
-    "task_prompt_done": False,
 }
 
 

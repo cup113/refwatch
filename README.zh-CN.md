@@ -57,7 +57,9 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 脚本幂等，**不会覆盖** `config.json` / `state.json` / 镜像仓 / 日志。
 参数：`-Dest 'D:\gh-watch'`（换目录）、`-Minutes 60`、`-NoTask`（只部署不注册）。
 
-> 托盘和计划任务是**二选一**：同时存在只会在 `.lock` 上互相跳过。托盘首次启动会问一次要不要移除旧任务。
+> 托盘和计划任务是**二选一**：同时存在只会在 `.lock` 上互相跳过。托盘启动时会**自动移除**
+> 同名计划任务（`refwatch`），把调度收归自己的常驻进程。那条任务可能被外部（杀软 / 组策略 /
+> 别的清理工具）删掉 —— 是谁删的至今未确定；留着它只会让「谁负责调度」有第二个答案。
 
 两种形态都至少需要 `repos`（`["owner/name"]`）。**推送通道**由 `config.json` 的 `channel` 选择
 （默认 `qq`；设置面板「通知」页的下拉同效），凭据一律写数据目录的 `.env`（环境变量优先）：
@@ -124,7 +126,6 @@ python -X utf8 "$env:LOCALAPPDATA\refwatch\watch.py" --root "$env:LOCALAPPDATA\r
 | `language` | `"zh"` | 全部运行时文案的语言（摘要/日志/托盘/面板）；非法值回退 `zh` |
 | `interval_minutes` | `30` | 托盘的调度周期（`install.ps1 -Minutes` 也写它） |
 | `autostart` | `true` | 登录时自启；托盘以它为准校正 `HKCU\...\Run` |
-| `task_prompt_done` | `false` | 书签：旧计划任务已经问过了 |
 
 ---
 
@@ -190,7 +191,7 @@ build\tray.dist\refwatch.exe --one-round --dry-run --root <空目录>   # 冒烟
 | 临时静音 | 托盘「暂停调度」，或把 `notify` 设成 `false` |
 | 换推送通道 | 设置面板「通知」页下拉选择，或改 `config.json` 的 `channel`；凭据按上面的表写 `.env` |
 | 看发生了什么 | `logs/watch-YYYYMMDD.log`；异常看 `logs/crash.log`（托盘）或 `logs/error.log`（CLI） |
-| 想回到计划任务 | 托盘退出，重跑 `install.ps1`。配置和基线都不动 |
+| 想回到计划任务 | 托盘退出，重跑 `install.ps1`。配置和基线都不动；再启动托盘会又把它移除 |
 
 退出码：`0` 正常，`1` 发不出去（凭据/token），`2` 配置有问题。
 

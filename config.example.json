@@ -19,6 +19,5 @@
   "git_ssl_backend": "openssl",
   "language": "zh",
   "interval_minutes": 30,
-  "autostart": true,
-  "task_prompt_done": false
+  "autostart": true
 }

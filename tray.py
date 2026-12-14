@@ -56,11 +56,8 @@ ICON_NAME = "refwatch.ico"
 _SPAWN_KW: dict = dict(watch._WINDOWS_SPAWN_KW)
 
 _MB_ICONERROR = 0x10
-_MB_ICONQUESTION = 0x20
 _MB_ICONINFORMATION = 0x40
-_MB_YESNO = 0x04
 _MB_TOPMOST = 0x00040000
-_IDYES = 6
 
 _SECRET_LINE = re.compile(
     r"(?i)(?P<key>qqbot_appid|qqbot_secret|wecom_webhook|dingtalk_webhook|dingtalk_secret"
@@ -85,16 +82,6 @@ def show_message(title: str, message: str, *, error: bool = False) -> None:
         windll.user32.MessageBoxW(None, message, title, flags)
 
 
-def ask_yes_no(title: str, message: str) -> bool:
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:  # pragma: no cover - 非 Windows
-        return False
-    with contextlib.suppress(Exception):
-        answer = windll.user32.MessageBoxW(None, message, title, _MB_YESNO | _MB_ICONQUESTION | _MB_TOPMOST)
-        return int(answer) == _IDYES
-    return False
-
-
 def redact(text: str) -> str:
     """写盘/弹框前把凭据打码 —— 崩溃堆栈里可能带着 cfg 或 .env 的内容。"""
     text = _AUTH_LINE.sub(lambda match: f"{match.group('key')}{match.group('sep')}***", text)
@@ -117,12 +104,16 @@ def write_crash_log(root: Path, text: str, lang: str = "zh") -> Path | None:
 
 
 def run_hidden(args: list[str], timeout: float = 10.0) -> tuple[int, str]:
-    """跑一个隐藏的控制台程序并收下输出（GUI 进程里必须带 CREATE_NO_WINDOW）。"""
+    """跑一个隐藏的控制台程序并收下输出（GUI 进程里必须带 CREATE_NO_WINDOW）。
+
+    stdout 与 stderr 合并返回：schtasks 的失败原因（「拒绝访问」之类）只在 stderr 里，
+    丢了它，调用方就只剩一个退出码可看。
+    """
     try:
         proc = subprocess.run(args, capture_output=True, timeout=timeout, **_SPAWN_KW)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 1, str(exc)
-    return proc.returncode, proc.stdout.decode("utf-8", "replace")
+    return proc.returncode, (proc.stdout + proc.stderr).decode("utf-8", "replace")
 
 
 def task_present(name: str = TASK_NAME) -> bool:
@@ -130,9 +121,23 @@ def task_present(name: str = TASK_NAME) -> bool:
     return code == 0
 
 
-def remove_task(name: str = TASK_NAME) -> bool:
-    code, _out = run_hidden(["schtasks", "/delete", "/tn", name, "/f"], timeout=10.0)
-    return code == 0
+def remove_task(name: str = TASK_NAME) -> tuple[int, str]:
+    """删掉同名计划任务（`/f` 免去交互确认）。返回 (退出码, 输出)。"""
+    return run_hidden(["schtasks", "/delete", "/tn", name, "/f"], timeout=10.0)
+
+
+def take_over_scheduling(name: str = TASK_NAME) -> tuple[bool, str]:
+    """启动时把同名计划任务的调度权收归本进程：发现就删，不再询问。
+
+    返回 (是否发现过任务, 错误串)；发现过且错误串为空 = 已删除。这条路径刻意不问：
+    同名任务属于本工具（`install.ps1` 注册的动作是 `watch.py --root …`），它与托盘抢同一把
+    .lock；而且它曾在用户机器上消失过 —— 是谁删的至今未确定（见 ADR-0005「后续」）——
+    把调度押在一个可能被外部删掉的注册项上，不如让常驻进程自己持有。
+    """
+    if not task_present(name):
+        return False, ""
+    code, out = remove_task(name)
+    return True, "" if code == 0 else (out.strip() or f"schtasks exit {code}")
 
 
 class SingleInstance:
@@ -551,30 +556,34 @@ class App:
 
     # -- 启动/收尾 -----------------------------------------------------
     def prepare(self) -> None:
-        """启动时的一次性工作：自启对账、旧计划任务询问。"""
+        """启动时的一次性工作：自启对账、把同名计划任务的调度权收回来。"""
         with contextlib.suppress(OSError):
             settings.sync_autostart(bool(self.cfg.get("autostart", True)))
-        self._offer_task_removal()
+        self._adopt_scheduling()
 
-    def _offer_task_removal(self) -> None:
-        if self.cfg.get("task_prompt_done"):
+    def _adopt_scheduling(self) -> None:
+        """同名计划任务直接移除（不弹框）：它与托盘抢锁，而且可能被外部（杀软、组策略、人手）删掉。
+
+        自启关闭时没有「替代的启动方式」——删除照样做（用户要的就是 Python 自己调度），
+        但状态行要讲清楚重启后得手动启动。
+        """
+        found, error = take_over_scheduling()
+        if not found:
             return
-        if task_present():
-            if ask_yes_no("refwatch", t(self.lang, "tray.task_ask")):
-                remove_task()
-                self._set_note(t(self.lang, "tray.note_task_removed"))
-        self._mark_task_prompt_done()
-
-    def _mark_task_prompt_done(self) -> None:
-        with contextlib.suppress(OSError):
-            settings.save_config(self.config_path, {"task_prompt_done": True})
-            self.cfg["task_prompt_done"] = True
+        if error:
+            line = t(self.lang, "tray.note_task_remove_failed", error=error)
+        else:
+            key = "tray.note_task_removed" if self.cfg.get("autostart", True) else "tray.note_task_removed_manual"
+            line = t(self.lang, key)
+        self._set_note(line)
+        # 也落一行日志：用户看到任务消失时，至少能分清是程序自己收的，还是外部删的。
+        watch.log(self.root, line, "WARN" if error else "INFO")
 
     def run(self) -> None:
         self.icon.run_detached()
         self.scheduler.start()
-        # 一次性启动工作放进事件循环：图标先出现，再问「要不要移除旧计划任务」——
-        # 顺序反过来的话，用户在回答之前看不到任何东西（这比问题本身更让人困惑）。
+        # 一次性启动工作放进事件循环：图标先出现，再做自启对账与任务接管 ——
+        # 顺序反过来的话，用户在图标出现前看不到任何东西。
         self._tk_root.after(300, self.prepare)
         try:
             self._tk_root.mainloop()

@@ -255,7 +255,7 @@ def validate(values: dict, lang: str = "zh") -> list[str]:
         else:
             values["channel"] = channel
 
-    for key in ("notify", "autostart", "task_prompt_done"):
+    for key in ("notify", "autostart"):
         if key in values and not isinstance(values[key], bool):
             errors.append(t(lang, "validate.bool", key=key))
 
